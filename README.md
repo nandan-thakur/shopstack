@@ -57,4 +57,10 @@ curl -X POST localhost:8080/saga/orders -H 'Content-Type: application/json' \
   -d '{"userId":1,"productName":"oos laptop","quantity":1,"unitPrice":999}'
 ```
 
+## Test and explore
+
+- **Swagger UI**: user-service :8081, order-service :8082, notification-service :8083, each at `/swagger-ui.html`
+- **Postman**: import [docs/postman/shopstack-phase-2.postman_collection.json](docs/postman/shopstack-phase-2.postman_collection.json) (runs against the gateway on :8080)
+- **curl + demo script**: [docs/testing.md](docs/testing.md), or run `scripts/demo-phase2.sh`
+
 Docs: [docs/](docs/index.md) - architecture, [messaging](docs/messaging.md) (outbox, idempotency, saga), API reference, runbook, decisions.
