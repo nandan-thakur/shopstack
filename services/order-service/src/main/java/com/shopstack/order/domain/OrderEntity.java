@@ -36,6 +36,9 @@ public class OrderEntity {
     @Column(nullable = false, length = 20)
     private String status = "CREATED";
 
+    @Column(length = 80)
+    private String idempotencyKey;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt = Instant.now();
 
@@ -76,6 +79,18 @@ public class OrderEntity {
 
     public String getStatus() {
         return status;
+    }
+
+    public void setStatus(String status) {
+        this.status = status;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    public void setIdempotencyKey(String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
     }
 
     public Instant getCreatedAt() {

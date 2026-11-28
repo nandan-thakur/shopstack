@@ -1,4 +1,6 @@
-# API Reference (Phase 1)
+# API Reference (Phase 2)
+
+All endpoints are available through the gateway on **8080**; direct service ports are in parentheses.
 
 ## user-service (:8081)
 
@@ -57,3 +59,17 @@ Paginated orders for one user.
   "violations":[{"field":"email","message":"email must be valid"}]
 }
 ```
+
+## Saga (order-service, via gateway :8080)
+
+### POST /saga/orders
+Runs the orchestrated saga (payment -> inventory -> confirm). Body matches `POST /orders`. Product names containing `decline` fail payment; `oos` fails inventory. The response order shows the final `status`: `CONFIRMED` or `CANCELLED`.
+
+## Idempotency
+
+`POST /orders` accepts an `Idempotency-Key` header. Replays return `200` with header `Idempotency-Replayed: true` and the original order.
+
+## notification-service (:8083)
+
+### GET /notifications?userId=1&page=0&size=20
+Paginated notifications created from consumed `OrderCreated` events.

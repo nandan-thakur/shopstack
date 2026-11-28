@@ -1,10 +1,9 @@
 # ShopStack Docs
 
-ShopStack is an interview-prep e-commerce backend: every common backend and microservices concept, implemented for real, one phase at a time.
-
-**Phase 1 (this branch): foundation.**
+**Phase 2 (this branch): messaging.**
 
 - [Architecture](architecture.md)
+- [Messaging: outbox, idempotency, saga](messaging.md)
 - [API reference](api.md)
 - [Runbook](run.md)
 - [Demo: indexing and the N+1 problem](demos/indexing-and-n-plus-one.md)
