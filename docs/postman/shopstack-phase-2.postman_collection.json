@@ -1,0 +1,109 @@
+{
+  "info": {
+    "name": "ShopStack - Phase 2",
+    "description": "Runs against the gateway on :8080. Order matters: create a user first, then orders.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "gateway", "value": "http://localhost:8080" },
+    { "key": "orderService", "value": "http://localhost:8082" }
+  ],
+  "item": [
+    {
+      "name": "Setup",
+      "item": [
+        {
+          "name": "Create user",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/users",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Asha\",\n  \"email\": \"asha@example.com\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Messaging",
+      "item": [
+        {
+          "name": "Place order (idempotency key)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "postman-demo-1" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"productName\": \"USB-C hub\",\n  \"quantity\": 1,\n  \"unitPrice\": 49.99\n}" }
+          }
+        },
+        {
+          "name": "Replay same key (200, Idempotency-Replayed)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "postman-demo-1" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"productName\": \"USB-C hub\",\n  \"quantity\": 1,\n  \"unitPrice\": 49.99\n}" }
+          }
+        },
+        {
+          "name": "Notifications for user (wait ~3s after order)",
+          "request": { "method": "GET", "url": "{{gateway}}/notifications?userId=1" }
+        }
+      ]
+    },
+    {
+      "name": "Saga",
+      "item": [
+        {
+          "name": "Saga success (CONFIRMED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/saga/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"productName\": \"Desk lamp\",\n  \"quantity\": 1,\n  \"unitPrice\": 29.99\n}" }
+          }
+        },
+        {
+          "name": "Saga payment fails (CANCELLED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/saga/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"productName\": \"decline-test keyboard\",\n  \"quantity\": 1,\n  \"unitPrice\": 50\n}" }
+          }
+        },
+        {
+          "name": "Saga inventory fails (refund + CANCELLED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/saga/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"productName\": \"oos laptop\",\n  \"quantity\": 1,\n  \"unitPrice\": 999\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Demo: indexing and N+1",
+      "item": [
+        {
+          "name": "Seed demo data",
+          "request": { "method": "POST", "url": "{{gateway}}/demo/seed?users=100&ordersPerUser=50" }
+        },
+        {
+          "name": "N+1 vs single query",
+          "request": { "method": "GET", "url": "{{gateway}}/demo/n-plus-one?users=25" }
+        },
+        {
+          "name": "Index on/off comparison",
+          "request": { "method": "GET", "url": "{{gateway}}/demo/index-comparison?userId=1&lookups=50" }
+        }
+      ]
+    }
+  ]
+}

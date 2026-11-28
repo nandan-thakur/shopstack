@@ -1,82 +1,75 @@
-# Testing Phase 1
-
-Three ways to poke at the system: Swagger UI, the Postman collection, or curl.
+# Testing Phase 2
 
 ## Swagger UI (OpenAPI)
 
-Both services expose springdoc:
+Each service documents itself with springdoc:
 
-- user-service: http://localhost:8081/swagger-ui.html (spec: /v3/api-docs)
-- order-service: http://localhost:8082/swagger-ui.html (spec: /v3/api-docs)
+- user-service: http://localhost:8081/swagger-ui.html
+- order-service: http://localhost:8082/swagger-ui.html (includes /saga and /demo)
+- notification-service: http://localhost:8083/swagger-ui.html
 
-Every endpoint, request body, and error response is documented there and can be executed in the browser.
+Specs at `/v3/api-docs` on each port. The gateway has no Swagger UI of its own; it proxies the APIs above.
 
 ## Postman
 
-Import [postman/shopstack-phase-1.postman_collection.json](postman/shopstack-phase-1.postman_collection.json). Collection variables `userService` and `orderService` point at localhost; change them if you run elsewhere. The folders mirror the flows below, including the failure cases.
+Import [postman/shopstack-phase-2.postman_collection.json](postman/shopstack-phase-2.postman_collection.json). It runs against the gateway (`{{gateway}}` = http://localhost:8080). Run "Setup" first, then "Messaging" top to bottom: the replay request must return `200` with `Idempotency-Replayed: true`.
 
-## curl reference
+## curl reference (all through the gateway :8080)
 
-### user-service (:8081)
+### Messaging flow
 
 ```bash
-# Create (201)
-curl -X POST localhost:8081/users -H 'Content-Type: application/json' \
+# 1. user
+curl -X POST localhost:8080/users -H 'Content-Type: application/json' \
   -d '{"name":"Asha","email":"asha@example.com"}'
 
-# Duplicate email (409)
-curl -X POST localhost:8081/users -H 'Content-Type: application/json' \
-  -d '{"name":"Asha Again","email":"asha@example.com"}'
+# 2. order with an idempotency key (201)
+curl -i -X POST localhost:8080/orders -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: demo-1' \
+  -d '{"userId":1,"productName":"USB-C hub","quantity":1,"unitPrice":49.99}'
 
-# Validation failure (400, per-field violations)
-curl -X POST localhost:8081/users -H 'Content-Type: application/json' \
-  -d '{"name":"","email":"not-an-email"}'
+# 3. ~3s later the notification exists (outbox -> Kafka -> consumer)
+curl 'localhost:8080/notifications?userId=1'
 
-# Fetch (200 / 404)
-curl localhost:8081/users/1
-curl localhost:8081/users/999
-
-# Paginated list
-curl 'localhost:8081/users?page=0&size=10'
+# 4. replay: 200 + Idempotency-Replayed: true, same order id, no new notification
+curl -i -X POST localhost:8080/orders -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: demo-1' \
+  -d '{"userId":1,"productName":"USB-C hub","quantity":1,"unitPrice":49.99}'
 ```
 
-### order-service (:8082)
+### Saga
 
 ```bash
-# Place an order (201; verifies the user via a sync call to user-service)
-curl -X POST localhost:8082/orders -H 'Content-Type: application/json' \
-  -d '{"userId":1,"productName":"Mechanical keyboard","quantity":2,"unitPrice":149.99}'
+# success: status CONFIRMED
+curl -X POST localhost:8080/saga/orders -H 'Content-Type: application/json' \
+  -d '{"userId":1,"productName":"Desk lamp","quantity":1,"unitPrice":29.99}'
 
-# Unknown user (404 from the UserClient check)
-curl -X POST localhost:8082/orders -H 'Content-Type: application/json' \
-  -d '{"userId":999,"productName":"Ghost","quantity":1,"unitPrice":9.99}'
+# payment declined: status CANCELLED
+curl -X POST localhost:8080/saga/orders -H 'Content-Type: application/json' \
+  -d '{"userId":1,"productName":"decline-test keyboard","quantity":1,"unitPrice":50}'
 
-# Validation failure (400)
-curl -X POST localhost:8082/orders -H 'Content-Type: application/json' \
-  -d '{"userId":1,"productName":"","quantity":0,"unitPrice":-5}'
-
-# Fetch / list
-curl localhost:8082/orders/1
-curl 'localhost:8082/orders?userId=1&page=0&size=5'
+# out of stock: payment refunded (compensation), status CANCELLED
+curl -X POST localhost:8080/saga/orders -H 'Content-Type: application/json' \
+  -d '{"userId":1,"productName":"oos laptop","quantity":1,"unitPrice":999}'
 ```
 
-### Demo: indexing and N+1
+Watch compensation in the order-service log: `refunded pay-...`, `CANCELLED after compensation`.
+
+### Platform
 
 ```bash
-curl -X POST 'localhost:8082/demo/seed?users=100&ordersPerUser=50'
-curl 'localhost:8082/demo/n-plus-one?users=25'          # 25 queries vs 1
-curl 'localhost:8082/demo/index-comparison?userId=1'    # Seq Scan vs Index Scan plans + timings
+curl localhost:8761/eureka/apps        # registered services (XML)
+curl localhost:8080/orders?userId=1    # gateway routes via lb:// + discovery
 ```
 
-Expected shapes and what to look for: [demos/indexing-and-n-plus-one.md](demos/indexing-and-n-plus-one.md).
-
-### Health
+### Indexing / N+1 demo (unchanged from Phase 1)
 
 ```bash
-curl localhost:8081/actuator/health
-curl localhost:8082/actuator/health
+curl -X POST 'localhost:8080/demo/seed?users=100&ordersPerUser=50'
+curl 'localhost:8080/demo/n-plus-one?users=25'
+curl 'localhost:8080/demo/index-comparison?userId=1'
 ```
 
 ## One-shot script
 
-`scripts/demo-phase1.sh` runs the whole happy path plus the failure cases and prints each status code. Requires both services running.
+`scripts/demo-phase2.sh` runs the full flow against the gateway: user, idempotent order (twice), notification check, all three saga outcomes.
