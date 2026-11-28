@@ -6,21 +6,21 @@ spring:
     name: gateway
   cloud:
     gateway:
-      default-filters:
-        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
-      routes:
-        - id: user-service
-          uri: lb://user-service
-          predicates:
-            - Path=/users, /users/**
-        - id: order-service
-          uri: lb://order-service
-          predicates:
-            - Path=/orders, /orders/**, /demo, /demo/**
-        - id: notification-service
-          uri: lb://notification-service
-          predicates:
-            - Path=/notifications, /notifications/**
+      server:
+        webflux:
+          routes:
+            - id: user-service
+              uri: lb://user-service
+              predicates:
+                - Path=/users, /users/**
+            - id: order-service
+              uri: lb://order-service
+              predicates:
+                - Path=/orders, /orders/**, /demo, /demo/**, /saga, /saga/**
+            - id: notification-service
+              uri: lb://notification-service
+              predicates:
+                - Path=/notifications, /notifications/**
 
 eureka:
   client:
