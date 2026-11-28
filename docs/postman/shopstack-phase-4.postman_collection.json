@@ -1,0 +1,246 @@
+{
+  "info": {
+    "name": "ShopStack - Phase 4",
+    "description": "Scaling and security, against the gateway on :8080. Run Auth first: Login stores the token in {{token}} and every mutating request sends it. nginx on :80 needs the second instances (README).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "gateway",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "nginx",
+      "value": "http://localhost:80"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Register",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/auth/register",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Asha\",\n  \"email\": \"asha-pm@example.com\",\n  \"password\": \"correct horse\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Login (saves {{token}})",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('token issued', function () { pm.expect(pm.response.code).to.eql(200); });",
+                  "pm.collectionVariables.set('token', pm.response.json().token);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"asha-pm@example.com\",\n  \"password\": \"correct horse\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Wrong password (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('rejected', function () { pm.expect(pm.response.code).to.eql(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/auth/login",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"asha-pm@example.com\",\n  \"password\": \"wrong password\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Protected mutations",
+      "item": [
+        {
+          "name": "Order without token (401)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('unauthorized', function () { pm.expect(pm.response.code).to.eql(401); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"productName\": \"Cable\",\n  \"quantity\": 1,\n  \"unitPrice\": 5\n}"
+            }
+          }
+        },
+        {
+          "name": "Order with token (201)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('created', function () { pm.expect(pm.response.code).to.eql(201); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"productName\": \"Cable\",\n  \"quantity\": 1,\n  \"unitPrice\": 5\n}"
+            }
+          }
+        },
+        {
+          "name": "Update user with token (200)",
+          "request": {
+            "method": "PUT",
+            "url": "{{gateway}}/users/1",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Asha Sharma\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Read user (open, X-Cache header)",
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/users/1"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Mongo notifications",
+      "item": [
+        {
+          "name": "Notifications for user 1 (ObjectIds)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('served', function () { pm.expect(pm.response.code).to.eql(200); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{gateway}}/notifications?userId=1&size=5"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Load balanced reads (nginx :80)",
+      "item": [
+        {
+          "name": "Read user via nginx x1",
+          "request": {
+            "method": "GET",
+            "url": "{{nginx}}/users/1"
+          }
+        },
+        {
+          "name": "Read user via nginx x2",
+          "request": {
+            "method": "GET",
+            "url": "{{nginx}}/users/1"
+          }
+        },
+        {
+          "name": "Read user via nginx x3",
+          "request": {
+            "method": "GET",
+            "url": "{{nginx}}/users/1"
+          }
+        },
+        {
+          "name": "Read user via nginx x4",
+          "request": {
+            "method": "GET",
+            "url": "{{nginx}}/users/1"
+          }
+        }
+      ]
+    }
+  ]
+}

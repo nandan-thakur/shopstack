@@ -4,14 +4,9 @@ server:
 spring:
   application:
     name: notification-service
-  datasource:
-    url: ${NOTIFICATION_DB_URL:jdbc:postgresql://localhost:5432/shopstack_notifications}
-    username: ${DB_USER:shopstack}
-    password: ${DB_PASSWORD:shopstack}
-  jpa:
-    hibernate:
-      ddl-auto: validate
-    open-in-view: false
+  data:
+    mongodb:
+      uri: ${MONGO_URI:mongodb://localhost:27017/shopstack_notifications}
   kafka:
     bootstrap-servers: ${KAFKA_SERVERS:localhost:9092}
     consumer:

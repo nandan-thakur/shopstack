@@ -1,4 +1,4 @@
-# API Reference (Phase 2)
+# API Reference (Phase 4)
 
 All endpoints are available through the gateway on **8080**; direct service ports are in parentheses.
 
@@ -38,6 +38,24 @@ Paginated list (size clamped to 1-100):
 ```json
 {"content":[...],"page":0,"size":20,"totalElements":1,"totalPages":1}
 ```
+
+## auth-service (:8084)
+
+### POST /auth/register
+```bash
+curl -X POST localhost:8084/auth/register -H 'Content-Type: application/json' \
+  -d '{"name":"Asha","email":"asha@example.com","password":"correct horse"}'
+```
+`201` with `{id, name, email}`. `409` duplicate email; `400` on validation errors (password must be 8-72 chars).
+
+### POST /auth/login
+```bash
+curl -X POST localhost:8084/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"asha@example.com","password":"correct horse"}'
+```
+`200` with `{token, tokenType: "Bearer", expiresIn}`. `401` invalid email or password.
+
+Send the token as `Authorization: Bearer <token>` on every mutating request to user-service or order-service. Missing or invalid tokens get `401`; GET requests need no token.
 
 ## order-service (:8082)
 

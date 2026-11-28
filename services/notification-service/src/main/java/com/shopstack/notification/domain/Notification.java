@@ -1,35 +1,26 @@
 package com.shopstack.notification.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
 
-@Entity
-@Table(name = "notifications")
+@Document("notifications")
+@CompoundIndex(name = "uk_order_channel", def = "{'orderId': 1, 'channel': 1}", unique = true)
 public class Notification {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private String id;
 
-    @Column(nullable = false)
     private Long userId;
 
-    @Column(nullable = false)
     private Long orderId;
 
-    @Column(nullable = false, length = 40)
     private String channel = "EMAIL";
 
-    @Column(nullable = false, length = 500)
     private String message;
 
-    @Column(nullable = false, updatable = false)
     private Instant sentAt = Instant.now();
 
     protected Notification() {
@@ -41,7 +32,7 @@ public class Notification {
         this.message = message;
     }
 
-    public Long getId() {
+    public String getId() {
         return id;
     }
 

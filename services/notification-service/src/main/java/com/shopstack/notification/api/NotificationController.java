@@ -26,7 +26,7 @@ public class NotificationController {
         size = Math.clamp(size, 1, 100);
         return PageResponse.from(
                 notifications.findByUserId(userId,
-                        PageRequest.of(Math.max(page, 0), size, Sort.by("id").descending())),
+                        PageRequest.of(Math.max(page, 0), size, Sort.by("sentAt").descending())),
                 NotificationResponse::from);
     }
 }
