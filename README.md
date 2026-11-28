@@ -45,6 +45,12 @@ curl 'localhost:8082/demo/n-plus-one?users=25'
 curl 'localhost:8082/demo/index-comparison?userId=1&lookups=50'
 ```
 
+## Test and explore
+
+- **Swagger UI**: http://localhost:8081/swagger-ui.html (user-service) and http://localhost:8082/swagger-ui.html (order-service)
+- **Postman**: import [docs/postman/shopstack-phase-1.postman_collection.json](docs/postman/shopstack-phase-1.postman_collection.json)
+- **curl + demo script**: [docs/testing.md](docs/testing.md), or run `scripts/demo-phase1.sh`
+
 Full API reference: [docs/api.md](docs/api.md). The demo is explained in [docs/demos/indexing-and-n-plus-one.md](docs/demos/indexing-and-n-plus-one.md).
 
 ## Errors
