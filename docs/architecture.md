@@ -1,21 +1,24 @@
-# Architecture (Phase 1)
+# Architecture (Phase 2)
 
 ```
-                ┌──────────────────────────────┐
-                │        PostgreSQL 16         │
-                │  shopstack_users             │
-                │  shopstack_orders            │
-                └───────▲─────────────▲────────┘
-                        │             │
-              ┌─────────┴───┐   ┌─────┴────────┐
-              │ user-service│   │ order-service│
-              │    :8081    │◄──│    :8082     │
-              └─────────────┘   └──────────────┘
-                                 (UserClient:
-                                  sync REST GET /users/{id})
+                        ┌────────────┐
+        client ───────► │  gateway   │ :8080
+                        └─────┬──────┘
+              lb:// via       │        ┌────────────┐
+              discovery ◄─────┼───────►│ discovery  │ :8761 (Eureka)
+                        ┌─────┴───────┐└────────────┘
+        ┌───────────────┼─────────────┬──────────────────┐
+        ▼               ▼             ▼                  ▼
+  user-service   order-service   notification-service   ...
+     :8081          :8082             :8083
+        │               │  outbox          ▲
+        │               ▼  relay           │ consumes
+        │        order.events ──────► Kafka :9092
+        ▼
+  PostgreSQL :5432 (shopstack_users / shopstack_orders / shopstack_notifications)
 ```
 
-- **One database per service** on a shared PostgreSQL instance. No cross-database foreign keys: order-service stores `user_id` and verifies it through the user-service API, not a join.
-- **common/** holds the shared error shape (`ApiError`), exception mapping (`GlobalExceptionHandler`), and pagination envelope (`PageResponse`). Same error contract in every service.
-- Schema ownership: each service runs its own Flyway migrations from its own classpath (`src/main/resources/db/migration`).
-- `ddl-auto: validate`: Hibernate never changes the schema; Flyway is the only writer.
+- **Gateway** routes `/users`, `/orders`, `/demo`, `/saga`, `/notifications` to services discovered through Eureka (`lb://` URIs): no hardcoded hosts.
+- **Outbox pattern**: order-service writes the order AND the `OrderCreated` event to its own database in one transaction. A scheduled relay publishes pending outbox rows to Kafka. The API response never depends on Kafka being up.
+- **notification-service** consumes `order.events` and stores a notification per order. It is idempotent (unique `(order_id, channel)`), so at-least-once delivery is safe.
+- Each service still owns its database. Kafka topics are the only shared contracts.

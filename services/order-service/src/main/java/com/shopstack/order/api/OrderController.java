@@ -1,21 +1,21 @@
 package com.shopstack.order.api;
 
-import com.shopstack.common.error.ResourceNotFoundException;
 import com.shopstack.common.web.PageResponse;
-import com.shopstack.order.client.UserClient;
 import com.shopstack.order.domain.OrderEntity;
+import com.shopstack.order.domain.OrderService;
 import com.shopstack.order.repo.OrderRepository;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -23,28 +23,34 @@ import org.springframework.web.bind.annotation.RestController;
 public class OrderController {
 
     private final OrderRepository orders;
-    private final UserClient userClient;
+    private final OrderService orderService;
 
-    public OrderController(OrderRepository orders, UserClient userClient) {
+    public OrderController(OrderRepository orders, OrderService orderService) {
         this.orders = orders;
-        this.userClient = userClient;
+        this.orderService = orderService;
     }
 
+    /**
+     * Idempotent order creation: resend the same Idempotency-Key and you get the
+     * original order back with Idempotency-Replayed: true, never a duplicate.
+     */
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public OrderResponse create(@Valid @RequestBody CreateOrderRequest request) {
-        // Verify the user exists before accepting the order (sync call to user-service).
-        userClient.getUser(request.userId());
-        OrderEntity order = new OrderEntity(request.userId(), request.productName(),
-                request.quantity(), request.unitPrice());
-        return OrderResponse.from(orders.save(order));
+    public ResponseEntity<OrderResponse> create(@Valid @RequestBody CreateOrderRequest request,
+                                                @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        boolean replayed = idempotencyKey != null && !idempotencyKey.isBlank()
+                && orders.findByUserIdAndIdempotencyKey(request.userId(), idempotencyKey).isPresent();
+        OrderEntity order = orderService.placeOrder(request.userId(), request.productName(),
+                request.quantity(), request.unitPrice(), idempotencyKey);
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(replayed ? HttpStatus.OK : HttpStatus.CREATED);
+        if (replayed) {
+            builder.header("Idempotency-Replayed", "true");
+        }
+        return builder.body(OrderResponse.from(order));
     }
 
     @GetMapping("/{id}")
     public OrderResponse get(@PathVariable long id) {
-        return orders.findById(id)
-                .map(OrderResponse::from)
-                .orElseThrow(() -> new ResourceNotFoundException("order " + id + " not found"));
+        return OrderResponse.from(orderService.get(id));
     }
 
     @GetMapping

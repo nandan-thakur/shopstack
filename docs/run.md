@@ -1,13 +1,18 @@
-# Runbook (Phase 1)
+# Runbook (Phase 2)
 
 ## Start everything
 
 ```bash
-docker compose up -d postgres
+docker compose up -d             # postgres + kafka
 mvn package -DskipTests          # from the repo root
+java -jar discovery/target/discovery-0.1.0-SNAPSHOT.jar &
 java -jar services/user-service/target/user-service-0.1.0-SNAPSHOT.jar &
 java -jar services/order-service/target/order-service-0.1.0-SNAPSHOT.jar &
+java -jar services/notification-service/target/notification-service-0.1.0-SNAPSHOT.jar &
+java -jar gateway/target/gateway-0.1.0-SNAPSHOT.jar &
 ```
+
+Start order matters only for noise in the logs: Eureka first if you want clean registration, but every client retries until discovery is up. The outbox relay likewise retries until Kafka is up.
 
 Readiness: `curl localhost:8081/actuator/health` and `curl localhost:8082/actuator/health` return `{"status":"UP"}` once Flyway has migrated their databases.
 
@@ -25,3 +30,7 @@ Readiness: `curl localhost:8081/actuator/health` and `curl localhost:8082/actuat
 ```bash
 docker compose down -v   # drops the volume, databases are recreated on next up
 ```
+
+| `KAFKA_SERVERS` | `localhost:9092` | order-service, notification-service |
+| `EUREKA_URL` | `http://localhost:8761/eureka` | every service |
+| `NOTIFICATION_DB_URL` | `jdbc:postgresql://localhost:5432/shopstack_notifications` | notification-service |

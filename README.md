@@ -1,62 +1,66 @@
-# ShopStack - Phase 1: Foundation
+# ShopStack - Phase 2: Messaging
 
-Interview-prep e-commerce backend. This branch is **Phase 1**: two Spring Boot services on PostgreSQL, with REST APIs, Flyway migrations, validation, pagination, and a synchronous service-to-service call.
+Phase 2 adds asynchronous messaging and the platform layer: Kafka with the transactional outbox, a notification consumer, idempotent order creation, an orchestrated saga, an API gateway, and Eureka service discovery.
 
 ## Services
 
-| Service | Port | Database | Owns |
+| Service | Port | Database | Role |
 |---------|------|----------|------|
+| gateway | 8080 | - | single entry point, routes by path via discovery |
+| discovery | 8761 | - | Eureka registry |
 | user-service | 8081 | `shopstack_users` | user CRUD |
-| order-service | 8082 | `shopstack_orders` | orders; verifies users via REST call to user-service |
+| order-service | 8082 | `shopstack_orders` | orders, outbox relay, saga |
+| notification-service | 8083 | `shopstack_notifications` | consumes `order.events`, stores notifications |
+| kafka | 9092 | - | event bus (KRaft, single node) |
+| postgres | 5432 | - | one instance, one database per service |
 
 ## Prerequisites
 
 - Java 25, Maven 3.9+
-- Docker (PostgreSQL via compose)
+- Docker (PostgreSQL + Kafka via compose)
 
 ## Run
 
 ```bash
-docker compose up -d postgres          # PostgreSQL 16 on :5432, creates both databases
+docker compose up -d                          # postgres + kafka
 mvn package -DskipTests
-java -jar services/user-service/target/user-service-0.1.0-SNAPSHOT.jar
-java -jar services/order-service/target/order-service-0.1.0-SNAPSHOT.jar
+java -jar discovery/target/discovery-0.1.0-SNAPSHOT.jar &
+java -jar services/user-service/target/user-service-0.1.0-SNAPSHOT.jar &
+java -jar services/order-service/target/order-service-0.1.0-SNAPSHOT.jar &
+java -jar services/notification-service/target/notification-service-0.1.0-SNAPSHOT.jar &
+java -jar gateway/target/gateway-0.1.0-SNAPSHOT.jar &
 ```
 
-## Try it
+Everything is reachable through the gateway on **8080**. Direct ports still work for debugging. Eureka console: http://localhost:8761.
+
+## Phase 2 use cases
 
 ```bash
-# Create and fetch users
-curl -X POST localhost:8081/users -H 'Content-Type: application/json' \
-  -d '{"name":"Asha","email":"asha@example.com"}'
-curl localhost:8081/users/1
-curl 'localhost:8081/users?page=0&size=10'
+# Order placed -> event flows through the outbox -> notification stored
+curl -X POST localhost:8080/orders -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: first-order-1' \
+  -d '{"userId":1,"productName":"Mechanical keyboard","quantity":1,"unitPrice":149.99}'
+sleep 3
+curl 'localhost:8080/notifications?userId=1'
 
-# Place an order (order-service verifies the user with a sync call)
-curl -X POST localhost:8082/orders -H 'Content-Type: application/json' \
+# Idempotency: same key again -> 200 with Idempotency-Replayed, no duplicate
+curl -i -X POST localhost:8080/orders -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: first-order-1' \
   -d '{"userId":1,"productName":"Mechanical keyboard","quantity":1,"unitPrice":149.99}'
 
-# Paginated orders for a user
-curl 'localhost:8082/orders?userId=1&page=0&size=5'
+# Saga: payment step fails ("decline"), order is cancelled by compensation
+curl -X POST localhost:8080/saga/orders -H 'Content-Type: application/json' \
+  -d '{"userId":1,"productName":"decline-test keyboard","quantity":1,"unitPrice":50}'
 
-# Indexing / N+1 demo: seed data, then compare
-curl -X POST 'localhost:8082/demo/seed?users=100&ordersPerUser=50'
-curl 'localhost:8082/demo/n-plus-one?users=25'
-curl 'localhost:8082/demo/index-comparison?userId=1&lookups=50'
+# Saga: inventory step fails ("oos"), payment is refunded, order cancelled
+curl -X POST localhost:8080/saga/orders -H 'Content-Type: application/json' \
+  -d '{"userId":1,"productName":"oos laptop","quantity":1,"unitPrice":999}'
 ```
 
 ## Test and explore
 
-- **Swagger UI**: http://localhost:8081/swagger-ui.html (user-service) and http://localhost:8082/swagger-ui.html (order-service)
-- **Postman**: import [docs/postman/shopstack-phase-1.postman_collection.json](docs/postman/shopstack-phase-1.postman_collection.json)
-- **curl + demo script**: [docs/testing.md](docs/testing.md), or run `scripts/demo-phase1.sh`
+- **Swagger UI**: user-service :8081, order-service :8082, notification-service :8083, each at `/swagger-ui.html`
+- **Postman**: import [docs/postman/shopstack-phase-2.postman_collection.json](docs/postman/shopstack-phase-2.postman_collection.json) (runs against the gateway on :8080)
+- **curl + demo script**: [docs/testing.md](docs/testing.md), or run `scripts/demo-phase2.sh`
 
-Full API reference: [docs/api.md](docs/api.md). The demo is explained in [docs/demos/indexing-and-n-plus-one.md](docs/demos/indexing-and-n-plus-one.md).
-
-## Errors
-
-All services return the same error shape (`ApiError` in `common/`): 400 with per-field violations, 404, 409 on duplicate email.
-
-## Docs
-
-[docs/](docs/index.md): architecture, API, runbook, decisions.
+Docs: [docs/](docs/index.md) - architecture, [messaging](docs/messaging.md) (outbox, idempotency, saga), API reference, runbook, decisions.
