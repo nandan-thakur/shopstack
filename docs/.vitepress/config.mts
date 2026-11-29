@@ -6,7 +6,7 @@ export default defineConfig({
   base: '/shopstack/',
   cleanUrls: true,
   lastUpdated: false,
-  ignoreDeadLinks: [/^\.\.\//, /^https?:\/\/localhost/, /\/postman\//],
+  ignoreDeadLinks: [/^(\.\/)?\.\.\//, /^https?:\/\/localhost/, /\/postman\//],
   appearance: true,
   themeConfig: {
     siteTitle: 'ShopStack',

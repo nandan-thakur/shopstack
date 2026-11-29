@@ -20,10 +20,10 @@ curl -X POST localhost:8081/users -H 'Content-Type: application/json' \
 - `400` invalid body; the `violations` array lists each field error.
 - `409` email already registered.
 
-### GET /users/{id}
+### `GET /users/{id}`
 `200` with the user, or `404`. Responses carry `X-Cache: HIT` when served from Redis, `X-Cache: MISS` when loaded from PostgreSQL (and cached for the next read, TTL 300s).
 
-### PUT /users/{id}
+### `PUT /users/{id}`
 Update the user's name. Writes PostgreSQL and evicts the cache key, so the next GET is a MISS with fresh data.
 
 ```bash
@@ -69,7 +69,7 @@ curl -X POST localhost:8082/orders -H 'Content-Type: application/json' \
 
 `201` with the stored order (`totalAmount` is computed server-side). `404` if the user does not exist; `400` on validation errors; `429` when the user exceeds 5 orders per 10 seconds; `503` while the user-service circuit breaker is open.
 
-### GET /orders/{id}
+### `GET /orders/{id}`
 `200` or `404`.
 
 ### GET /demo/circuit-breaker
