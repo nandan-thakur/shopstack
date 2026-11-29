@@ -8,10 +8,12 @@ export default defineConfig({
   lastUpdated: false,
   ignoreDeadLinks: [/^(\.\/)?\.\.\//, /^https?:\/\/localhost/, /\/postman\//],
   appearance: true,
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/shopstack/logo.svg' }]],
   themeConfig: {
+    logo: '/logo.svg',
     siteTitle: 'ShopStack',
     nav: [
-      { text: 'Runbook', link: '/run' },
+      { text: 'Guide', link: '/run' },
       { text: 'Architecture', link: '/architecture' },
       { text: 'API', link: '/api' },
       { text: 'Testing', link: '/testing' },
@@ -28,7 +30,7 @@ export default defineConfig({
       {
         text: 'Run it',
         items: [
-          { text: 'Runbook', link: '/run' },
+          { text: 'Guide', link: '/run' },
           { text: 'Testing: Swagger, Postman, curl, k6', link: '/testing' },
           { text: 'JVM tuning notes', link: '/jvm-tuning' },
         ],
@@ -54,6 +56,7 @@ export default defineConfig({
     socialLinks: [{ icon: 'github', link: 'https://github.com/nandan-thakur/shopstack' }],
     search: { provider: 'local' },
     outline: { level: [2, 3], label: 'On this page' },
+    footer: { message: 'ShopStack documentation', copyright: 'Interview-prep project' },
     editLink: {
       pattern: 'https://github.com/nandan-thakur/shopstack/edit/main/docs/:path',
       text: 'Edit this page on GitHub',
