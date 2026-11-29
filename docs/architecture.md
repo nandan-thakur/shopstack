@@ -1,4 +1,4 @@
-# Architecture (Phase 4)
+# Architecture
 
 ```
                         ┌────────────┐

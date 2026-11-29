@@ -1,4 +1,4 @@
-# Testing Phase 4
+# Testing
 
 ## Swagger UI (OpenAPI)
 

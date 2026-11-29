@@ -1,6 +1,6 @@
 # ShopStack Docs
 
-**Phase 4 (this branch): scaling & security.**
+**main: the complete system (all four phases merged). The `phase-1` to `phase-4` branches hold each stage as it was built.**
 
 - [Architecture](architecture.md)
 - [Security: JWT auth](security.md)

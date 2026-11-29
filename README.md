@@ -1,6 +1,13 @@
-# ShopStack - Phase 4: Scaling & Security
+# ShopStack
 
-Phase 4 hardens the system for production shape: nginx load balancing across multiple instances, an auth-service issuing JWTs that every service validates locally, notification-service migrated from PostgreSQL to MongoDB, k6 load tests, and JVM tuning notes.
+An interview-prep e-commerce backend: a Spring Boot 4 / Java 25 microservices system built in four phases, from a two-service REST foundation to a load-balanced, JWT-secured, fully observable platform. **main carries the complete system; the `phase-1` to `phase-4` branches are kept as-is so each stage can be studied and run on its own.**
+
+- **Phase 1 - Foundation** (`phase-1` branch): user-service + order-service, REST APIs, PostgreSQL + Flyway, validation, pagination, sync inter-service call, indexing and N+1 demo.
+- **Phase 2 - Messaging** (`phase-2`): Kafka, transactional outbox, notification-service consumer, idempotency, saga with compensation, Spring Cloud Gateway, Eureka discovery.
+- **Phase 3 - Caching & resilience** (`phase-3`): Redis cache-aside with invalidation, per-user rate limiting, circuit breaker with fallback, Zipkin tracing, structured logging.
+- **Phase 4 - Scaling & security** (`phase-4`): nginx load balancing across multiple instances, auth-service issuing JWTs validated locally, notification-service on MongoDB, k6 load tests, JVM tuning notes.
+
+What follows describes the complete system on main.
 
 ## Services
 

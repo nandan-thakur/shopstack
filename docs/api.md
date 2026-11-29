@@ -1,4 +1,4 @@
-# API Reference (Phase 4)
+# API Reference
 
 All endpoints are available through the gateway on **8080**; direct service ports are in parentheses.
 
