@@ -1,0 +1,114 @@
+{
+  "info": {
+    "name": "ShopStack - Phase 1",
+    "description": "user-service (:8081) and order-service (:8082). Import into Postman and run top to bottom.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "userService", "value": "http://localhost:8081" },
+    { "key": "orderService", "value": "http://localhost:8082" }
+  ],
+  "item": [
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "Create user",
+          "request": {
+            "method": "POST",
+            "url": "{{userService}}/users",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Asha\",\n  \"email\": \"asha@example.com\"\n}" }
+          }
+        },
+        {
+          "name": "Create user - duplicate email (409)",
+          "request": {
+            "method": "POST",
+            "url": "{{userService}}/users",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Asha Again\",\n  \"email\": \"asha@example.com\"\n}" }
+          }
+        },
+        {
+          "name": "Create user - invalid body (400)",
+          "request": {
+            "method": "POST",
+            "url": "{{userService}}/users",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"\",\n  \"email\": \"not-an-email\"\n}" }
+          }
+        },
+        {
+          "name": "Get user",
+          "request": { "method": "GET", "url": "{{userService}}/users/1" }
+        },
+        {
+          "name": "Get missing user (404)",
+          "request": { "method": "GET", "url": "{{userService}}/users/999" }
+        },
+        {
+          "name": "List users (paginated)",
+          "request": { "method": "GET", "url": "{{userService}}/users?page=0&size=10" }
+        }
+      ]
+    },
+    {
+      "name": "Orders",
+      "item": [
+        {
+          "name": "Place order",
+          "request": {
+            "method": "POST",
+            "url": "{{orderService}}/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"productName\": \"Mechanical keyboard\",\n  \"quantity\": 2,\n  \"unitPrice\": 149.99\n}" }
+          }
+        },
+        {
+          "name": "Place order - unknown user (404)",
+          "request": {
+            "method": "POST",
+            "url": "{{orderService}}/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 999,\n  \"productName\": \"Ghost\",\n  \"quantity\": 1,\n  \"unitPrice\": 9.99\n}" }
+          }
+        },
+        {
+          "name": "Place order - invalid body (400)",
+          "request": {
+            "method": "POST",
+            "url": "{{orderService}}/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"productName\": \"\",\n  \"quantity\": 0,\n  \"unitPrice\": -5\n}" }
+          }
+        },
+        {
+          "name": "Get order",
+          "request": { "method": "GET", "url": "{{orderService}}/orders/1" }
+        },
+        {
+          "name": "List orders for user (paginated)",
+          "request": { "method": "GET", "url": "{{orderService}}/orders?userId=1&page=0&size=5" }
+        }
+      ]
+    },
+    {
+      "name": "Demo: indexing and N+1",
+      "item": [
+        {
+          "name": "Seed demo data",
+          "request": { "method": "POST", "url": "{{orderService}}/demo/seed?users=100&ordersPerUser=50" }
+        },
+        {
+          "name": "N+1 vs single query",
+          "request": { "method": "GET", "url": "{{orderService}}/demo/n-plus-one?users=25" }
+        },
+        {
+          "name": "Index on/off comparison",
+          "request": { "method": "GET", "url": "{{orderService}}/demo/index-comparison?userId=1&lookups=50" }
+        }
+      ]
+    }
+  ]
+}

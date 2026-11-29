@@ -1,11 +1,21 @@
-# Architecture
+# Architecture (Phase 1)
 
-## Phase 1 (foundation)
+```
+                ┌──────────────────────────────┐
+                │        PostgreSQL 16         │
+                │  shopstack_users             │
+                │  shopstack_orders            │
+                └───────▲─────────────▲────────┘
+                        │             │
+              ┌─────────┴───┐   ┌─────┴────────┐
+              │ user-service│   │ order-service│
+              │    :8081    │◄──│    :8082     │
+              └─────────────┘   └──────────────┘
+                                 (UserClient:
+                                  sync REST GET /users/{id})
+```
 
-Two Spring Boot services behind no gateway, talking to one PostgreSQL instance (one database per service):
-
-- **user-service** (8081): user CRUD.
-- **order-service** (8082): orders; verifies users with a synchronous REST call to user-service.
-- **common**: shared error handling and DTOs.
-
-Later phases add a gateway and discovery (Phase 2), Redis and Resilience4j (Phase 3), nginx, auth-service and MongoDB (Phase 4). See each branch's docs for the architecture at that point.
+- **One database per service** on a shared PostgreSQL instance. No cross-database foreign keys: order-service stores `user_id` and verifies it through the user-service API, not a join.
+- **common/** holds the shared error shape (`ApiError`), exception mapping (`GlobalExceptionHandler`), and pagination envelope (`PageResponse`). Same error contract in every service.
+- Schema ownership: each service runs its own Flyway migrations from its own classpath (`src/main/resources/db/migration`).
+- `ddl-auto: validate`: Hibernate never changes the schema; Flyway is the only writer.

@@ -1,0 +1,17 @@
+server:
+  port: 8082
+
+spring:
+  application:
+    name: order-service
+  datasource:
+    url: ${ORDER_DB_URL:jdbc:postgresql://localhost:5432/shopstack_orders}
+    username: ${DB_USER:shopstack}
+    password: ${DB_PASSWORD:shopstack}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+user-service:
+  base-url: ${USER_SERVICE_URL:http://localhost:8081}

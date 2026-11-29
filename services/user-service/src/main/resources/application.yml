@@ -1,0 +1,14 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: user-service
+  datasource:
+    url: ${USER_DB_URL:jdbc:postgresql://localhost:5432/shopstack_users}
+    username: ${DB_USER:shopstack}
+    password: ${DB_PASSWORD:shopstack}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false

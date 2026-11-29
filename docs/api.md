@@ -1,0 +1,59 @@
+# API Reference (Phase 1)
+
+## user-service (:8081)
+
+### POST /users
+Create a user.
+
+```bash
+curl -X POST localhost:8081/users -H 'Content-Type: application/json' \
+  -d '{"name":"Asha","email":"asha@example.com"}'
+```
+
+`201`:
+```json
+{"id":1,"name":"Asha","email":"asha@example.com","createdAt":"2026-11-28T15:10:00Z"}
+```
+
+- `400` invalid body; the `violations` array lists each field error.
+- `409` email already registered.
+
+### GET /users/{id}
+`200` with the user, or `404`.
+
+### GET /users?page=0&size=20
+Paginated list (size clamped to 1-100):
+```json
+{"content":[...],"page":0,"size":20,"totalElements":1,"totalPages":1}
+```
+
+## order-service (:8082)
+
+### POST /orders
+Place an order. Calls user-service first; unknown users are rejected.
+
+```bash
+curl -X POST localhost:8082/orders -H 'Content-Type: application/json' \
+  -d '{"userId":1,"productName":"Mechanical keyboard","quantity":2,"unitPrice":149.99}'
+```
+
+`201` with the stored order (`totalAmount` is computed server-side). `404` if the user does not exist; `400` on validation errors.
+
+### GET /orders/{id}
+`200` or `404`.
+
+### GET /orders?userId=1&page=0&size=5
+Paginated orders for one user.
+
+## Error shape (all services)
+
+```json
+{
+  "timestamp":"2026-11-28T15:10:00Z",
+  "status":400,
+  "error":"Bad Request",
+  "message":"Validation failed",
+  "path":"/users",
+  "violations":[{"field":"email","message":"email must be valid"}]
+}
+```
