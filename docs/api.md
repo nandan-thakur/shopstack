@@ -21,7 +21,17 @@ curl -X POST localhost:8081/users -H 'Content-Type: application/json' \
 - `409` email already registered.
 
 ### GET /users/{id}
-`200` with the user, or `404`.
+`200` with the user, or `404`. Responses carry `X-Cache: HIT` when served from Redis, `X-Cache: MISS` when loaded from PostgreSQL (and cached for the next read, TTL 300s).
+
+### PUT /users/{id}
+Update the user's name. Writes PostgreSQL and evicts the cache key, so the next GET is a MISS with fresh data.
+
+```bash
+curl -X PUT localhost:8081/users/1 -H 'Content-Type: application/json' \
+  -d '{"name":"Asha Sharma"}'
+```
+
+`200` with the updated user; `404` if unknown; `400` on validation errors.
 
 ### GET /users?page=0&size=20
 Paginated list (size clamped to 1-100):
@@ -39,10 +49,13 @@ curl -X POST localhost:8082/orders -H 'Content-Type: application/json' \
   -d '{"userId":1,"productName":"Mechanical keyboard","quantity":2,"unitPrice":149.99}'
 ```
 
-`201` with the stored order (`totalAmount` is computed server-side). `404` if the user does not exist; `400` on validation errors.
+`201` with the stored order (`totalAmount` is computed server-side). `404` if the user does not exist; `400` on validation errors; `429` when the user exceeds 5 orders per 10 seconds; `503` while the user-service circuit breaker is open.
 
 ### GET /orders/{id}
 `200` or `404`.
+
+### GET /demo/circuit-breaker
+Live state of the breaker around the user-service call: `{"state":"CLOSED|OPEN|HALF_OPEN","name":"user-service"}`.
 
 ### GET /orders?userId=1&page=0&size=5
 Paginated orders for one user.

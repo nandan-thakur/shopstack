@@ -1,9 +1,9 @@
-# Runbook (Phase 2)
+# Runbook (Phase 3)
 
 ## Start everything
 
 ```bash
-docker compose up -d             # postgres + kafka
+docker compose up -d             # postgres + kafka + redis + zipkin
 mvn package -DskipTests          # from the repo root
 java -jar discovery/target/discovery-0.1.0-SNAPSHOT.jar &
 java -jar services/user-service/target/user-service-0.1.0-SNAPSHOT.jar &

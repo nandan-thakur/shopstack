@@ -4,6 +4,7 @@ import com.shopstack.common.web.PageResponse;
 import com.shopstack.order.domain.OrderEntity;
 import com.shopstack.order.domain.OrderService;
 import com.shopstack.order.repo.OrderRepository;
+import com.shopstack.order.resilience.RateLimiterService;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
@@ -24,10 +25,12 @@ public class OrderController {
 
     private final OrderRepository orders;
     private final OrderService orderService;
+    private final RateLimiterService rateLimiter;
 
-    public OrderController(OrderRepository orders, OrderService orderService) {
+    public OrderController(OrderRepository orders, OrderService orderService, RateLimiterService rateLimiter) {
         this.orders = orders;
         this.orderService = orderService;
+        this.rateLimiter = rateLimiter;
     }
 
     /**
@@ -37,6 +40,7 @@ public class OrderController {
     @PostMapping
     public ResponseEntity<OrderResponse> create(@Valid @RequestBody CreateOrderRequest request,
                                                 @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey) {
+        rateLimiter.checkOrderCreation(request.userId());
         boolean replayed = idempotencyKey != null && !idempotencyKey.isBlank()
                 && orders.findByUserIdAndIdempotencyKey(request.userId(), idempotencyKey).isPresent();
         OrderEntity order = orderService.placeOrder(request.userId(), request.productName(),

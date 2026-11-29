@@ -1,6 +1,7 @@
 package com.shopstack.order.demo;
 
 import com.shopstack.order.domain.OrderEntity;
+import com.shopstack.order.client.UserClient;
 import com.shopstack.order.repo.OrderRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.data.domain.PageRequest;
@@ -32,10 +33,18 @@ public class DemoController {
 
     private final OrderRepository orders;
     private final EntityManager em;
+    private final UserClient userClient;
 
-    public DemoController(OrderRepository orders, EntityManager em) {
+    public DemoController(OrderRepository orders, EntityManager em, UserClient userClient) {
         this.orders = orders;
         this.em = em;
+        this.userClient = userClient;
+    }
+
+    /** Current state of the user-service circuit breaker: CLOSED / OPEN / HALF_OPEN. */
+    @GetMapping("/circuit-breaker")
+    public Map<String, Object> circuitBreaker() {
+        return Map.of("name", "user-service", "state", userClient.circuitBreakerState());
     }
 
     @PostMapping("/seed")

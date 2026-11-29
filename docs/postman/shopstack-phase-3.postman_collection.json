@@ -1,0 +1,250 @@
+{
+  "info": {
+    "name": "ShopStack - Phase 3",
+    "description": "Caching and resilience, against the gateway on :8080. Order matters: Setup first, then Cache top to bottom, then the Rate limit burst. The circuit-breaker folder expects user-service to be stopped (see docs/testing.md).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "gateway", "value": "http://localhost:8080" },
+    { "key": "orderService", "value": "http://localhost:8082" }
+  ],
+  "item": [
+    {
+      "name": "Setup",
+      "item": [
+        {
+          "name": "Create user",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/users",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Asha\",\n  \"email\": \"asha@example.com\"\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cache",
+      "item": [
+        {
+          "name": "Read user (1st: X-Cache MISS)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('miss on first read', function () {",
+              "    pm.expect(pm.response.headers.get('X-Cache')).to.eql('MISS');",
+              "});"
+            ]}
+          }],
+          "request": { "method": "GET", "url": "{{gateway}}/users/1" }
+        },
+        {
+          "name": "Read user (2nd: X-Cache HIT)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('hit on second read', function () {",
+              "    pm.expect(pm.response.headers.get('X-Cache')).to.eql('HIT');",
+              "});"
+            ]}
+          }],
+          "request": { "method": "GET", "url": "{{gateway}}/users/1" }
+        },
+        {
+          "name": "Update user (evicts cache)",
+          "request": {
+            "method": "PUT",
+            "url": "{{gateway}}/users/1",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Asha Sharma\"\n}" }
+          }
+        },
+        {
+          "name": "Read after update (MISS, new name)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('miss after update', function () {",
+              "    pm.expect(pm.response.headers.get('X-Cache')).to.eql('MISS');",
+              "});",
+              "pm.test('fresh name', function () {",
+              "    pm.expect(pm.response.json().name).to.eql('Asha Sharma');",
+              "});"
+            ]}
+          }],
+          "request": { "method": "GET", "url": "{{gateway}}/users/1" }
+        }
+      ]
+    },
+    {
+      "name": "Rate limit",
+      "item": [
+        {
+          "name": "Order 1 of 7 (burst: first 5 are 201)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 2,\n  \"productName\": \"Mouse\",\n  \"quantity\": 1,\n  \"unitPrice\": 25\n}" }
+          }
+        },
+        {
+          "name": "Order 2 of 7",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 2,\n  \"productName\": \"Mouse\",\n  \"quantity\": 1,\n  \"unitPrice\": 25\n}" }
+          }
+        },
+        {
+          "name": "Order 3 of 7",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 2,\n  \"productName\": \"Mouse\",\n  \"quantity\": 1,\n  \"unitPrice\": 25\n}" }
+          }
+        },
+        {
+          "name": "Order 4 of 7",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 2,\n  \"productName\": \"Mouse\",\n  \"quantity\": 1,\n  \"unitPrice\": 25\n}" }
+          }
+        },
+        {
+          "name": "Order 5 of 7",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 2,\n  \"productName\": \"Mouse\",\n  \"quantity\": 1,\n  \"unitPrice\": 25\n}" }
+          }
+        },
+        {
+          "name": "Order 6 of 7 (429)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('rate limited', function () {",
+              "    pm.expect(pm.response.code).to.eql(429);",
+              "});"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 2,\n  \"productName\": \"Mouse\",\n  \"quantity\": 1,\n  \"unitPrice\": 25\n}" }
+          }
+        },
+        {
+          "name": "Order 7 of 7 (429)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('rate limited', function () {",
+              "    pm.expect(pm.response.code).to.eql(429);",
+              "});"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 2,\n  \"productName\": \"Mouse\",\n  \"quantity\": 1,\n  \"unitPrice\": 25\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Resilience",
+      "item": [
+        {
+          "name": "Circuit breaker state",
+          "request": { "method": "GET", "url": "{{gateway}}/demo/circuit-breaker" }
+        },
+        {
+          "name": "Order while user-service is down (503)",
+          "event": [{
+            "listen": "test",
+            "script": { "exec": [
+              "pm.test('fails fast with 503', function () {",
+              "    pm.expect(pm.response.code).to.eql(503);",
+              "});"
+            ]}
+          }],
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"productName\": \"Cable\",\n  \"quantity\": 1,\n  \"unitPrice\": 5\n}" }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Messaging (from Phase 2)",
+      "item": [
+        {
+          "name": "Place order (idempotency key)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "postman-p3-demo-1" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"productName\": \"USB-C hub\",\n  \"quantity\": 1,\n  \"unitPrice\": 49.99\n}" }
+          }
+        },
+        {
+          "name": "Replay same key (200, Idempotency-Replayed)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/orders",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "postman-p3-demo-1" }
+            ],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"productName\": \"USB-C hub\",\n  \"quantity\": 1,\n  \"unitPrice\": 49.99\n}" }
+          }
+        },
+        {
+          "name": "Notifications for user 1 (after ~3s)",
+          "request": { "method": "GET", "url": "{{gateway}}/notifications?userId=1" }
+        },
+        {
+          "name": "Saga: success (CONFIRMED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/saga/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"productName\": \"Desk lamp\",\n  \"quantity\": 1,\n  \"unitPrice\": 29.99\n}" }
+          }
+        },
+        {
+          "name": "Saga: payment declined (CANCELLED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/saga/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"productName\": \"decline-test keyboard\",\n  \"quantity\": 1,\n  \"unitPrice\": 50\n}" }
+          }
+        },
+        {
+          "name": "Saga: out of stock (refund + CANCELLED)",
+          "request": {
+            "method": "POST",
+            "url": "{{gateway}}/saga/orders",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"userId\": 1,\n  \"productName\": \"oos laptop\",\n  \"quantity\": 1,\n  \"unitPrice\": 999\n}" }
+          }
+        }
+      ]
+    }
+  ]
+}
