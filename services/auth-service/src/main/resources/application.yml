@@ -1,0 +1,32 @@
+server:
+  port: 8084
+
+spring:
+  application:
+    name: auth-service
+  datasource:
+    url: ${AUTH_DB_URL:jdbc:postgresql://localhost:5432/shopstack_auth}
+    username: ${DB_USER:shopstack}
+    password: ${DB_PASSWORD:shopstack}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+shopstack:
+  jwt:
+    secret: ${JWT_SECRET:shopstack-dev-secret-change-me-0123456789}
+    ttl-seconds: ${JWT_TTL_SECONDS:3600}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+
+management:
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_URL:http://localhost:9411}/api/v2/spans

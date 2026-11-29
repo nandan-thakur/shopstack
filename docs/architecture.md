@@ -1,4 +1,4 @@
-# Architecture (Phase 3)
+# Architecture (Phase 4)
 
 ```
                         ┌────────────┐
@@ -15,7 +15,9 @@
         │               ▼  relay           │ consumes
         │        order.events ──────► Kafka :9092
         ▼
-  PostgreSQL :5432 (shopstack_users / shopstack_orders / shopstack_notifications)
+  nginx :80 -> 2x user-service, 2x order-service (round-robin)
+  auth-service :8084 (JWT issuer)   MongoDB :27017 (notifications)
+  PostgreSQL :5432 (shopstack_users / shopstack_orders / shopstack_auth)
   Redis :6379 (user cache)   Zipkin :9411 (traces from all services)
 ```
 
@@ -25,4 +27,7 @@
 - **Cache-aside**: user-service caches `GET /users/{id}` in Redis (`users::<id>`, TTL 300s) and evicts on update. `X-Cache: HIT|MISS` on the response shows which path served the read.
 - **Resilience in order-service**: a per-user rate limiter (5 orders / 10s, 429 beyond that) guards order creation, and a circuit breaker wraps the synchronous user-service call: on sustained failures it opens and fails fast with 503 until user-service recovers.
 - **Tracing**: all services ship spans to Zipkin (100% sampling). One `POST /orders` trace covers gateway, order-service and the user-service call. Logs are JSON with `traceId` on every line.
-- Each service still owns its database. Kafka topics are the only shared contracts.
+- **auth-service** owns credentials (BCrypt hashes in `shopstack_auth`) and issues HS256 JWTs. user-service and order-service validate tokens locally with the shared secret (`JwtAuthFilter` in common/): mutating requests need a token, reads stay open.
+- **nginx** on :80 round-robins across two instances each of user-service and order-service, with passive failover (`max_fails`/`fail_timeout`). See [scaling.md](scaling.md).
+- **notification-service** stores notifications in MongoDB. The idempotency guarantee is a unique compound index on `(orderId, channel)`.
+- Each service still owns its datastore. Kafka topics are the only shared contracts.

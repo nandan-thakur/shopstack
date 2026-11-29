@@ -1,109 +1,91 @@
-# Testing Phase 3
+# Testing Phase 4
 
 ## Swagger UI (OpenAPI)
 
 Each service documents itself with springdoc:
 
-- user-service: http://localhost:8081/swagger-ui.html (includes the new `PUT /users/{id}`)
-- order-service: http://localhost:8082/swagger-ui.html (includes /saga and /demo)
+- auth-service: http://localhost:8084/swagger-ui.html (register/login)
+- user-service: http://localhost:8081/swagger-ui.html
+- order-service: http://localhost:8082/swagger-ui.html
 - notification-service: http://localhost:8083/swagger-ui.html
 
-Specs at `/v3/api-docs` on each port. The gateway has no Swagger UI of its own; it proxies the APIs above.
+Specs at `/v3/api-docs` on each port. The gateway proxies all of them; nginx fronts only user and order traffic.
 
 ## Postman
 
-Import [postman/shopstack-phase-3.postman_collection.json](postman/shopstack-phase-3.postman_collection.json). It runs against the gateway (`{{gateway}}` = http://localhost:8080). Folders:
+Import [postman/shopstack-phase-4.postman_collection.json](postman/shopstack-phase-4.postman_collection.json). It runs against the gateway (`{{gateway}}` = http://localhost:8080). Run **Auth** first: "Login" saves the token into the collection variable `{{token}}`, which every mutating request then sends. The "401 without token" request asserts the rejection.
 
-1. **Setup**: create a user.
-2. **Cache**: read twice (MISS then HIT), update, read again (MISS with the new name). The `X-Cache` header is asserted in the test scripts.
-3. **Rate limit**: 7 rapid order creates; the first 5 return 201, the rest 429.
-4. **Resilience**: circuit-breaker state endpoint (run with user-service stopped to watch it open).
-5. **Messaging** (unchanged from Phase 2): idempotent order + replay + notification check, all three saga outcomes.
+## curl reference
 
-## curl reference (all through the gateway :8080)
-
-### Cache-aside and invalidation
+### Auth
 
 ```bash
-# 1. create a user
-curl -X POST localhost:8080/users -H 'Content-Type: application/json' \
-  -d '{"name":"Asha","email":"asha@example.com"}'
+# register (201), then login -> token (TTL 1h)
+curl -X POST localhost:8080/auth/register -H 'Content-Type: application/json' \
+  -d '{"name":"Asha","email":"asha@example.com","password":"correct horse"}'
+TOKEN=$(curl -s -X POST localhost:8080/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"asha@example.com","password":"correct horse"}' | jq -r .token)
 
-# 2. first read: X-Cache: MISS (loaded from PostgreSQL, stored in Redis)
-curl -i localhost:8080/users/1 | grep -iE '^HTTP|X-Cache'
-
-# 3. second read: X-Cache: HIT (served from Redis, key users::1, TTL 300s)
-curl -i localhost:8080/users/1 | grep -iE '^HTTP|X-Cache'
-
-# 4. update: writes PostgreSQL, evicts the cache key
-curl -X PUT localhost:8080/users/1 -H 'Content-Type: application/json' \
-  -d '{"name":"Asha Sharma"}'
-
-# 5. read again: MISS with the updated name, then HIT
-curl -i localhost:8080/users/1 | grep -iE '^HTTP|X-Cache|"name"'
+# wrong password -> 401 {"message":"invalid email or password"}
+# duplicate email -> 409
 ```
 
-Inspect Redis directly: `docker exec shopstack-redis redis-cli get 'users::1'`.
-
-### Per-user rate limiting
+### Protected mutations
 
 ```bash
-# limit is 5 orders per 10 seconds per user; the 6th returns 429
-for i in 1 2 3 4 5 6 7; do curl -s -o /dev/null -w "%{http_code} " \
-  -X POST localhost:8080/orders -H 'Content-Type: application/json' \
-  -d '{"userId":2,"productName":"Mouse","quantity":1,"unitPrice":25}'; done
-# -> 201 201 201 201 201 429 429
-
-# the 429 body names the limit
-curl -s -X POST localhost:8080/orders -H 'Content-Type: application/json' \
-  -d '{"userId":2,"productName":"Mouse","quantity":1,"unitPrice":25}'
-# -> {"status":429,"message":"rate limit exceeded for user 2: max 5 orders per 10 seconds",...}
-
-# other users are unaffected; the window refills after 10s
-```
-
-### Circuit breaker
-
-```bash
-# steady state
-curl localhost:8080/demo/circuit-breaker      # {"state":"CLOSED","name":"user-service"}
-
-# stop user-service (docker stop, or kill the jar), then place orders:
-for i in 1 2 3 4 5 6; do curl -s -o /dev/null -w "%{http_code} " \
-  -X POST localhost:8080/orders -H 'Content-Type: application/json' \
-  -d '{"userId":1,"productName":"Cable","quantity":1,"unitPrice":5}'; sleep 1; done
-# -> 503 503 ... and after the failure threshold:
-curl localhost:8080/demo/circuit-breaker      # {"state":"OPEN","name":"user-service"}
-
-# while OPEN, calls fail fast with 503 "user-service unavailable (circuit OPEN)"
-# after 15s the breaker half-opens (2 probes); successful calls close it again:
-curl localhost:8080/demo/circuit-breaker      # {"state":"CLOSED",...}
-```
-
-### Distributed tracing (Zipkin)
-
-```bash
-# place an order, then find its trace
+# no token -> 401 "missing bearer token"
 curl -X POST localhost:8080/orders -H 'Content-Type: application/json' \
   -d '{"userId":1,"productName":"Cable","quantity":1,"unitPrice":5}'
-curl 'localhost:9411/api/v2/traces?serviceName=order-service&limit=5'
+
+# garbage token -> 401 "invalid or expired token"
+curl -X POST localhost:8080/orders -H 'Authorization: Bearer nope.nope.nope' \
+  -H 'Content-Type: application/json' -d '{"userId":1,"productName":"Cable","quantity":1,"unitPrice":5}'
+
+# valid token -> 201
+curl -X POST localhost:8080/orders -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $TOKEN" \
+  -d '{"userId":1,"productName":"Cable","quantity":1,"unitPrice":5}'
+
+# reads stay open: GET /users/1, /orders, /notifications, /demo/... all work without a token
 ```
 
-An order-create trace has spans from both services: `order-service http post /orders` (SERVER), the client span of the user call, and `user-service http get /users/{id}` (SERVER). Browse the same in the Zipkin UI at http://localhost:9411 (Find a trace, serviceName=order-service). Sampling is 100% (`management.tracing.sampling.probability: 1.0`).
+This applies to every mutating endpoint: POST /users, PUT /users/{id}, POST /orders, POST /saga/orders, POST /demo/seed.
 
-### Structured logs
-
-user-service, order-service and notification-service log JSON via the logstash encoder. Every line carries `traceId` and `spanId`, so you can follow one request across services:
+### Notification service on MongoDB
 
 ```bash
-# grab a trace id from Zipkin, then:
-grep '"traceId":"6b0a..."' services/order-service/logs/*.log
+curl 'localhost:8080/notifications?userId=1'
+# ids are Mongo ObjectIds now: "id":"6b0afcf3421b690ed8efe7b0"
+# inspect directly: docker exec shopstack-mongo mongosh shopstack_notifications --eval 'db.notifications.find()'
 ```
 
-### Messaging and saga (unchanged from Phase 2)
+The idempotency guarantee moved with the data: a unique compound index on `(orderId, channel)` rejects duplicate deliveries, and the consumer catches `DuplicateKeyException`.
 
-Idempotent order creation, outbox relay, notification consumer and the saga demo work as before; see the Phase 2 collection or `scripts/demo-phase2.sh`. Note the rate limiter now caps order creation at 5 per 10s per user, so pace the loops.
+### nginx multi-instance load balancing
+
+Requires the two extra instances (`SERVER_PORT=8091/8092`, see README). nginx listens on :80.
+
+```bash
+# round-robin: watch the upstream alternate
+docker logs shopstack-nginx --tail 8        # or the container's access log
+for i in 1 2 3 4; do curl -s -o /dev/null localhost:80/users/1; done
+
+# failover: stop one instance, requests keep returning 200
+kill <pid of instance 2>
+curl -s -o /dev/null -w '%{http_code}\n' localhost:80/users/1
+```
+
+Round-robin is the default policy. `max_fails=2 fail_timeout=10s` in [nginx/nginx.conf](../nginx/nginx.conf) drops a dead instance from rotation after two failures.
+
+### Load tests (k6)
+
+```bash
+k6 run -e GATEWAY=http://localhost:8080 loadtests/user-reads.js    # 50 VUs of cached reads, p95 < 50ms
+k6 run -e GATEWAY=http://localhost:8080 loadtests/orders-load.js   # 20 VUs of order writes with auth
+```
+
+`orders-load.js` registers and logs in during setup, then each VU rotates across user ids so the 5-per-10s rate limit does not dominate the run; 429s are counted as proof of the limiter, not failures. Pair with [docs/jvm-tuning.md](jvm-tuning.md): capture GC logs before changing any flag.
 
 ## One-shot script
 
-`scripts/demo-phase3.sh` runs the cache MISS/HIT/evict cycle and the rate-limit burst against the gateway. The breaker demo needs user-service stopped, so it stays manual (steps above).
+`scripts/demo-phase4.sh` runs auth (register/login), the 401/201 auth split, a Mongo-backed notification check, and a round-robin sample against nginx on :80.
