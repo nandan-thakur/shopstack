@@ -1,0 +1,1 @@
+import{_ as i,o as a,c as e,a2 as t}from"./chunks/framework.BnTm-ciR.js";const c=JSON.parse('{"title":"API Reference","description":"","frontmatter":{},"headers":[],"relativePath":"api.md","filePath":"api.md"}'),h={name:"api.md"};function n(o,s,r,l,p,d){return a(),e("div",null,[...s[0]||(s[0]=[t("",47)])])}const u=i(h,[["render",n]]);export{c as __pageData,u as default};
